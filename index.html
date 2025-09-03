@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zuordnungsübung: Möbel & Gegenstände – Drag & Drop</title>
+  <style>
+    :root {
+      --bg: #f7f7fb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --ring: rgba(37, 99, 235, .35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    header {
+      max-width: 1100px; margin: 24px auto 0; padding: 0 16px 8px; text-align: center;
+    }
+    header h1 { margin: 8px 0 6px; font-size: 1.6rem; }
+    header p { margin: 0; color: var(--muted); }
+
+    .toolbar { max-width: 1100px; margin: 16px auto; padding: 0 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    button {
+      appearance: none; border: 1px solid #e5e7eb; background: var(--card); color: var(--ink);
+      padding: 10px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    }
+    button:focus { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+    .layout { max-width: 1100px; margin: 0 auto 32px; padding: 0 16px; display: grid; grid-template-columns: 1fr 340px; gap: 18px; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+    .board { background: var(--card); border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+
+    .card { border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: white; display: flex; flex-direction: column; min-height: 220px; position: relative; }
+    .thumb {
+      background: #f0f2f6; display: grid; place-items: center; height: 140px; border-bottom: 1px solid #eef0f4; position: relative;
+    }
+    .thumb img { max-height: 100%; max-width: 100%; object-fit: cover; display: block; }
+    .thumb .filename { position: absolute; bottom: 6px; right: 8px; font-size: 12px; color: #6b7280; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
+
+    .dropzone { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .slot {
+      width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px;
+      border: 2px dashed #d1d5db; border-radius: 10px; background: #fafafa; color: #6b7280; font-weight: 600; transition: all .15s ease;
+    }
+    .slot[data-state="active"] { border-color: var(--accent); background: #eef3ff; color: var(--accent); }
+    .slot[data-state="filled"] { border-color: #d1fae5; background: #ecfdf5; color: var(--success); }
+
+    .check { display: none; font-size: 18px; color: var(--success); }
+    .slot[data-correct="true"] ~ .check { display: inline; position: absolute; top: 8px; left: 8px; background: #ecfdf5; border: 1px solid #bbf7d0; padding: 2px 6px; border-radius: 8px; }
+
+    .labels { background: var(--card); border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px; position: sticky; top: 12px; }
+    .labels h2 { margin: 0 0 10px; font-size: 1rem; }
+    .label-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
+
+    .draggable {
+      border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; background: white; font-weight: 600; text-align: center; cursor: grab; user-select: none;
+      box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    }
+    .draggable:active { cursor: grabbing; }
+    .draggable[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+
+    .feedback { min-height: 22px; text-align: center; color: var(--muted); margin-top: 6px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Ordne die Wörter den Fotos zu</h1>
+    <p>Zieh die Wörter rechts auf die passenden Fotos. Bei richtiger Zuordnung erscheint ein Häkchen ✓.</p>
+  </header>
+
+  <div class="toolbar">
+    <button id="shuffleBtn" type="button" title="Wörter mischen">Wörter mischen</button>
+    <button id="resetBtn" type="button" title="Zurücksetzen">Zurücksetzen</button>
+  </div>
+
+  <main class="layout" id="app" aria-live="polite">
+    <section class="board" aria-label="Fotos">
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <aside class="labels" aria-label="Wörter zum Ziehen">
+      <h2>Wörter</h2>
+      <div class="label-list" id="labelList" role="list"></div>
+      <div class="feedback" id="feedback"></div>
+    </aside>
+  </main>
+
+  <template id="cardTemplate">
+    <article class="card" data-id="">
+      <div class="thumb">
+        <img alt="" loading="lazy" />
+        <span class="filename"></span>
+      </div>
+      <div class="dropzone">
+        <div class="slot" role="button" tabindex="0" aria-label="Hier Wort ablegen" data-state="idle"></div>
+        <span class="check">✓</span>
+      </div>
+    </article>
+  </template>
+
+  <template id="labelTemplate">
+    <div class="draggable" draggable="true" role="button" aria-grabbed="false"></div>
+  </template>
+
+  <script>
+    // === Daten: Bilddatei -> erwartetes Wort ===
+    const ITEMS = [
+      ["1.jpg", "die Lampe"],
+      ["2.jpg", "der Fernseher"],
+      ["3.jpg", "die Kommode"],
+      ["4.jpg", "die Uhr"],
+      ["5.jpg", "der Schrank"],
+      ["6.jpg", "die Pflanze"],
+      ["7.jpg", "die Stehlampe"],
+      ["8.jpg", "das Bild"],
+      ["9.jpg", "der Tisch"],
+      ["10.jpg", "die Schüssel"],
+      ["11.jpg", "der Teppich"],
+      ["12.jpg", "die Schreibtischlampe"],
+      ["13.jpg", "das Sofa"],
+      ["14.jpg", "die Pflanze"],
+      ["15.jpg", "das Regal"],
+      ["16.jpg", "der Sessel"],
+      ["17.jpg", "das Kissen"],
+      ["18.jpg", "die Bücher"],
+      ["19.jpg", "die Mikrowelle"],
+      ["20.jpg", "der Toaster"],
+      ["21.jpg", "die Waschmaschine"],
+      ["22.jpg", "die Spülmaschine"],
+      ["23.jpg", "der Ventilator"],
+      ["24.jpg", "der Mixer"],
+      ["25.jpg", "der Wasserkocher"],
+      ["26.jpg", "die Kaffeemaschine"],
+      ["27.jpg", "der Kühlschrank"],
+      ["28.jpg", "der Gasherd"],
+      ["29.jpg", "der Backofen"],
+      ["30.jpg", "die Spüle"],
+    ].map(([file, label], idx) => ({ id: String(idx + 1), file, label }));
+
+    const state = { placed: new Map() }; // key: card.id, value: label text
+
+    const el = {
+      grid: document.getElementById('grid'),
+      labelList: document.getElementById('labelList'),
+      cardT: document.getElementById('cardTemplate'),
+      labelT: document.getElementById('labelTemplate'),
+      feedback: document.getElementById('feedback'),
+      shuffleBtn: document.getElementById('shuffleBtn'),
+      resetBtn: document.getElementById('resetBtn')
+    };
+
+    // Hilfsfunktionen
+    const shuffle = (arr) => arr.map(v=>[Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(([,v])=>v);
+
+    function renderBoard() {
+      el.grid.innerHTML = '';
+      ITEMS.forEach((item, i) => {
+        const node = el.cardT.content.cloneNode(true);
+        const card = node.querySelector('.card');
+        card.dataset.id = item.id;
+        const img = node.querySelector('img');
+        img.src = item.file; // Pfad anpassen, falls Bilder in Unterordner liegen
+        img.alt = item.label;
+        node.querySelector('.filename').textContent = item.file;
+
+        const slot = node.querySelector('.slot');
+        slot.dataset.expected = item.label;
+        slot.textContent = 'Wort hierher ziehen';
+
+        // Dragover/Drop Events
+        slot.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (slot.getAttribute('data-correct') === 'true') return;
+          slot.dataset.state = 'active';
+        });
+        slot.addEventListener('dragleave', () => {
+          if (slot.getAttribute('data-correct') === 'true') return;
+          slot.dataset.state = 'idle';
+        });
+        slot.addEventListener('drop', (e) => {
+          e.preventDefault();
+          slot.dataset.state = 'idle';
+          if (slot.getAttribute('data-correct') === 'true') return;
+
+          const text = e.dataTransfer.getData('text/plain');
+          const dragId = e.dataTransfer.getData('text/id');
+          const expected = slot.dataset.expected;
+
+          const dragged = document.querySelector(`.draggable[data-drag-id="${dragId}"]`);
+          if (!dragged || dragged.getAttribute('aria-disabled') === 'true') return;
+
+          if (text === expected) {
+            slot.textContent = text;
+            slot.dataset.state = 'filled';
+            slot.setAttribute('data-correct', 'true');
+            dragged.setAttribute('aria-disabled', 'true');
+            dragged.setAttribute('draggable', 'false');
+            dragged.style.pointerEvents = 'none';
+            state.placed.set(card.dataset.id, text);
+            announce(`Richtig: ${text}`);
+            checkFinished();
+          } else {
+            flash(slot, 'Falsch, versuche es erneut');
+            announce(`Falsch: ${text}`);
+          }
+        });
+
+        // Tastatur-Unterstützung für Slot (Enter setzt zuletzt fokussiertes Wort ab)
+        slot.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            const focused = document.querySelector('.draggable:focus');
+            if (!focused) return;
+            const text = focused.textContent.trim();
+            const expected = slot.dataset.expected;
+            if (focused.getAttribute('aria-disabled') === 'true') return;
+            if (slot.getAttribute('data-correct') === 'true') return;
+            if (text === expected) {
+              slot.textContent = text;
+              slot.dataset.state = 'filled';
+              slot.setAttribute('data-correct', 'true');
+              focused.setAttribute('aria-disabled', 'true');
+              focused.setAttribute('draggable', 'false');
+              focused.style.pointerEvents = 'none';
+              state.placed.set(card.dataset.id, text);
+              announce(`Richtig: ${text}`);
+              checkFinished();
+            } else {
+              flash(slot, 'Falsch, versuche es erneut');
+              announce(`Falsch: ${text}`);
+            }
+          }
+        });
+
+        el.grid.appendChild(node);
+      });
+    }
+
+    function renderLabels() {
+      el.labelList.innerHTML = '';
+      state.placed.clear();
+      const labels = shuffle(ITEMS.map(it => it.label));
+      labels.forEach((label, idx) => {
+        const node = el.labelT.content.cloneNode(true);
+        const drag = node.querySelector('.draggable');
+        drag.textContent = label;
+        drag.dataset.dragId = `${idx}-${label}`; // Eindeutig, auch bei Duplikaten
+
+        drag.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/plain', label);
+          e.dataTransfer.setData('text/id', drag.dataset.dragId);
+          drag.setAttribute('aria-grabbed', 'true');
+        });
+        drag.addEventListener('dragend', () => drag.setAttribute('aria-grabbed', 'false'));
+
+        el.labelList.appendChild(node);
+      });
+      resetSlotsVisual();
+      setFeedback('');
+    }
+
+    function resetSlotsVisual() {
+      document.querySelectorAll('.slot').forEach(slot => {
+        slot.textContent = 'Wort hierher ziehen';
+        slot.dataset.state = 'idle';
+        slot.removeAttribute('data-correct');
+      });
+      document.querySelectorAll('.draggable').forEach(d => {
+        d.removeAttribute('aria-disabled');
+        d.setAttribute('draggable', 'true');
+        d.style.pointerEvents = '';
+      });
+    }
+
+    function flash(slot, message) {
+      slot.animate([
+        { transform: 'translateX(0)' },
+        { transform: 'translateX(-6px)' },
+        { transform: 'translateX(6px)' },
+        { transform: 'translateX(0)' }
+      ], { duration: 180, iterations: 2 });
+      setFeedback(message, 'error');
+      setTimeout(() => setFeedback(''), 1200);
+    }
+
+    function setFeedback(msg, type = '') {
+      el.feedback.textContent = msg;
+      el.feedback.style.color = type === 'error' ? 'var(--danger)' : 'var(--muted)';
+    }
+
+    function announce(msg) {
+      const live = document.createElement('div');
+      live.className = 'sr-only';
+      live.setAttribute('role', 'status');
+      live.textContent = msg;
+      document.body.appendChild(live);
+      setTimeout(() => live.remove(), 300);
+    }
+
+    function checkFinished() {
+      const total = ITEMS.length;
+      const done = state.placed.size;
+      if (done === total) {
+        setFeedback(`Super! Alle ${total} Zuordnungen sind richtig. ✓`);
+      } else {
+        setFeedback(`${done} / ${total} richtig.`);
+      }
+    }
+
+    // Buttons
+    el.shuffleBtn.addEventListener('click', () => renderLabels());
+    el.resetBtn.addEventListener('click', () => { renderBoard(); renderLabels(); });
+
+    // Init
+    renderBoard();
+    renderLabels();
+  </script>
+</body>
+</html>
